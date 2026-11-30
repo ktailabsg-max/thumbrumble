@@ -31,13 +31,16 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
   background:var(--night)}
 
 /* ---------- player halves ---------- */
-.half{position:relative;overflow:hidden;display:flex;flex-direction:column;container-type:size;min-height:0;
+.half{position:relative;overflow:hidden;min-height:0;min-width:0;
   --me:var(--p1);--them:var(--p2);
   background:
     radial-gradient(120% 140% at 50% 100%, color-mix(in srgb,var(--me) 26%,transparent) 0%, transparent 60%),
     radial-gradient(circle at 1px 1px, rgba(255,255,255,.07) 1px, transparent 1.5px) 0 0/22px 22px,
     var(--night)}
 .half[data-p="1"]{--me:var(--p2);--them:var(--p1);transform:rotate(180deg)}
+/* each half holds a fixed-size design stage that JS scales to fit, so nothing can spill off screen */
+.stage{position:absolute;left:50%;top:50%;width:var(--sw,900px);height:var(--sh,200px);transform:translate(-50%,-50%) scale(var(--k,1));
+  display:flex;flex-direction:column;container-type:size}
 .hud{display:flex;align-items:center;gap:2cqw;padding:2.5cqh 3cqw 0;height:15cqh;min-height:24px;box-sizing:border-box;flex:none}
 .tag{font-family:var(--f-display);background:var(--me);color:var(--night);border-radius:99px;
   padding:.1em .7em;font-size:clamp(12px,7.5cqh,26px);letter-spacing:.04em}
@@ -51,7 +54,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .card{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:4cqh 4cqw;box-sizing:border-box;
   background:color-mix(in srgb,var(--night) 84%,transparent);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);z-index:5}
 .card.show{display:flex}
-.row{display:flex;align-items:center;justify-content:center;gap:4cqw;flex-wrap:wrap;max-width:100%}
+.row{display:flex;align-items:center;justify-content:center;gap:4cqw;flex-wrap:nowrap;max-width:100%}
+.row>*{min-width:0}
+.row>.logo,.row>.gicon,.row>.actions{flex:none}
 .eyebrow{font-weight:900;text-transform:uppercase;letter-spacing:.14em;font-size:clamp(10px,5.5cqh,18px);color:var(--me)}
 .card h2{font-family:var(--f-display);font-weight:400;margin:.05em 0;font-size:clamp(20px,17cqh,72px);line-height:1;text-wrap:balance}
 .card p{margin:.2em 0 0;font-size:clamp(12px,7cqh,24px);line-height:1.25;color:var(--dim);max-width:48cqw;text-wrap:balance}
@@ -167,6 +172,31 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .confetti i{position:absolute;top:-10%;width:10px;height:16px;border-radius:2px;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(130cqh) rotate(720deg)}}
 
+/* ---------- tall halves (phone held upright, iPad portrait) ---------- */
+.tall .row{flex-direction:column;gap:14px;text-align:center}
+.tall .card p,.tall .sub{max-width:480px;margin-inline:auto;font-size:20px}
+.tall .logo{font-size:64px}
+.tall .gicon{width:96px}
+.tall .card h2{font-size:52px}
+.tall .ready{font-size:34px}
+.tall .eyebrow{font-size:15px}
+.tall .result .score,.tall .final .score{font-size:44px}
+.tall .big{font-size:200px}
+.tall .pump{flex-direction:column;gap:10px;padding-block:6px 12px}
+.tall .balloon{width:130px}
+.tall .pinfo{gap:8px}
+.tall .pinfo{width:80%;max-width:none;flex:none}
+.tall .draw{flex-direction:column;gap:20px;text-align:center}
+.tall .orb{width:220px}
+.tall .dmsg{max-width:none;font-size:34px}
+.tall .nums{flex-wrap:wrap;justify-content:center;max-width:470px;gap:16px}
+.tall .num{width:96px;font-size:54px}
+.tall .pads{display:grid;grid-template-columns:repeat(2,auto);gap:16px}
+.tall .pad{width:130px;font-size:56px}
+.tall .tiles{flex-wrap:wrap;justify-content:center;max-width:470px;gap:14px}
+.tall .tile{width:120px;font-size:52px}
+@media (max-width:400px){.mid{padding:0 8px;gap:6px}.pips{gap:8px}.pp i{width:10px;height:10px}.ib{width:34px;height:34px}}
+
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -203,7 +233,7 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a
 /* ---------- per-player DOM ---------- */
 const P=[0,1].map(i=>{
   const half=$(`.half[data-p="${i}"]`);
-  half.innerHTML=`<div class="hud"><span class="tag">P${i+1}</span><span class="gname">Thumb Rumble</span><span class="sc"></span></div><div class="arena"></div><div class="card"></div>`;
+  half.innerHTML=`<div class="stage"><div class="hud"><span class="tag">P${i+1}</span><span class="gname">Thumb Rumble</span><span class="sc"></span></div><div class="arena"></div><div class="card"></div></div>`;
   return {half,gname:$('.gname',half),sc:$('.sc',half),arena:$('.arena',half),card:$('.card',half)};
 });
 
@@ -513,8 +543,17 @@ let wake=null;
 async function keepAwake(){try{if(!wake&&navigator.wakeLock){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch(e){}}
 d.addEventListener('visibilitychange',()=>{if(d.visibilityState==='visible'&&state.round)keepAwake()});
 
-function orient(){if(innerHeight>innerWidth*1.1)toast('Turn the device sideways and lay it flat')}
-addEventListener('resize',()=>{clearTimeout(orient.t);orient.t=setTimeout(orient,400)});
+function fit(){
+  P.forEach(p=>{
+    const r=p.half.getBoundingClientRect();if(!r.width||!r.height)return;
+    const a=r.width/r.height,tall=a<1.6;
+    const sw=tall?560:900,sh=Math.max(sw/a,tall?470:170),k=Math.min(r.width/sw,r.height/sh);
+    p.half.classList.toggle('tall',tall);
+    const st=p.half.firstElementChild.style;st.setProperty('--sw',sw+'px');st.setProperty('--sh',sh+'px');st.setProperty('--k',k);
+  });
+}
+const orient=fit;
+addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));if(window.visualViewport)visualViewport.addEventListener('resize',fit);
 
 toTitle();orient();
 })();
